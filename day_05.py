@@ -1,4 +1,5 @@
 import itertools
+from collections import deque
 from typing import Iterable
 
 
@@ -30,12 +31,25 @@ def count_possible_numbers_part1(buttons: list[str], state: int, numbers: set[in
 
 
 def main() -> None:
-    with open("inputs/input-05-example.txt") as f:
+    with open("inputs/input-05.txt") as f:
         buttons = [button[1:-1] for button in f.read().split(" ")]
 
     numbers = set()
     count_possible_numbers_part1(buttons, 0, numbers, 3)
     print(f"Part 1: {sum(numbers)}")
+
+    numbers = set()
+    queue = deque([0])
+    while queue:
+        state = queue.popleft()
+        for button in buttons:
+            new_state = interpret_button(state, button)
+            if new_state > 9999 or new_state in numbers:
+                continue
+            numbers.add(new_state)
+            queue.append(new_state)
+
+    print(f"Part 2: {sum(numbers)}")
 
 
 if __name__ == "__main__":
