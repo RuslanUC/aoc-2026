@@ -19,33 +19,32 @@ def interpret_button(state: int, button: str) -> int:
     raise RuntimeError
 
 
-def count_possible_numbers_part1(buttons: list[str], state: int, numbers: set[int], steps_left: int) -> None:
-    if steps_left == 0:
-        numbers.add(state)
-        return
-
-    for button in buttons:
-        count_possible_numbers_part1(buttons, interpret_button(state, button), numbers, steps_left - 1)
-
-
 def main() -> None:
     with open("inputs/input-05.txt") as f:
         buttons = [button[1:-1] for button in f.read().split(" ")]
 
     numbers = set()
-    count_possible_numbers_part1(buttons, 0, numbers, 3)
+    part1_queue: deque[tuple[int, int]] = deque([(0, 3)])
+    while part1_queue:
+        state, steps_left = part1_queue.popleft()
+        if steps_left == 0:
+            numbers.add(state)
+            continue
+        for button in buttons:
+            part1_queue.append((interpret_button(state, button), steps_left - 1))
+
     print(f"Part 1: {sum(numbers)}")
 
     numbers = set()
-    queue = deque([0])
-    while queue:
-        state = queue.popleft()
+    part2_queue = deque([0])
+    while part2_queue:
+        state = part2_queue.popleft()
         for button in buttons:
             new_state = interpret_button(state, button)
             if new_state > 9999 or new_state in numbers:
                 continue
             numbers.add(new_state)
-            queue.append(new_state)
+            part2_queue.append(new_state)
 
     print(f"Part 2: {sum(numbers)}")
 
