@@ -1,6 +1,4 @@
-import itertools
 from collections import deque
-from typing import Iterable
 
 
 def interpret_button(state: int, button: str) -> int:
