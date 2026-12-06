@@ -63,6 +63,73 @@ def fill_grid_inside(grid: list[list[int]], graph: dict[int, set[int]]) -> None:
             grid[i][idx] = light
 
 
+def rotate_grid(grid: list[list[int]]) -> list[list[int]]:
+    size = len(grid)
+    for i in range(size // 2):
+        for j in range(i, size - i - 1):
+            tmp = grid[i][j]
+            grid[i][j] = grid[j][-1 - i]
+            grid[j][-1 - i] = grid[-1 - i][-1 - j]
+            grid[-1 - i][-1 - j] = grid[-1 - j][i]
+            grid[-1 - j][i] = tmp
+
+    return grid
+
+
+def flip_grid_h(grid: list[list[int]]) -> list[list[int]]:
+    for row in grid:
+        for i in range(len(row) // 2):
+            row[i], row[-1 - i] = row[-1 - i], row[i]
+    return grid
+
+
+def find_grid_light_coord(grid: list[list[int]], target: int) -> tuple[int, int]:
+    for i, row in enumerate(grid):
+        for j, col in enumerate(row):
+            if col == target:
+                return i, j
+
+    raise RuntimeError
+
+
+TARGET_1 = (47, 30)
+TARGET_2 = (29, 59)
+TARGET_3 = (56, 35)
+DISTANCES = [
+    TARGET_1[0] - TARGET_2[0],
+    TARGET_1[1] - TARGET_2[1],
+    TARGET_2[0] - TARGET_3[0],
+    TARGET_2[1] - TARGET_3[1],
+    TARGET_3[0] - TARGET_1[0],
+    TARGET_3[1] - TARGET_1[1],
+]
+
+def check_part2(grid: list[list[int]]) -> bool:
+    x1, y1 = find_grid_light_coord(grid, 1)
+    x2, y2 = find_grid_light_coord(grid, 2)
+    x3, y3 = find_grid_light_coord(grid, 3)
+    
+    distances = [
+        x1 - x2,
+        y1 - y2,
+        x2 - x3,
+        y2 - y3,
+        x3 - x1,
+        y3 - y1,
+    ]
+
+    if DISTANCES != distances:
+        return False
+
+    x2026, y2026 = find_grid_light_coord(grid, 2026)
+    xf = x2026 - x1 + TARGET_1[0]
+    yf = y2026 - y1 + TARGET_1[1]
+
+    print(f"Part 2: {xf},{yf}")
+
+    return True
+
+
 def main() -> None:
     with open("inputs/input-06.txt") as f:
         lines = f.read().splitlines()
@@ -82,6 +149,20 @@ def main() -> None:
     fill_grid_inside(grid, connections_by_num)
 
     print(f"Part 1: {grid[side_length // 2][side_length // 2]}")
+
+    # NOTE: there's probably a better way, for example rotating/flipping just 1/2/3 coordinates
+    #  instead of WHOLE GRID, but whatever - this works
+
+    for _ in range(4):
+        if check_part2(grid):
+            break
+
+        flip_grid_h(grid)
+        if check_part2(grid):
+            break
+
+        flip_grid_h(grid)
+        rotate_grid(grid)
 
 
 if __name__ == "__main__":
