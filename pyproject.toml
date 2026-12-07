@@ -5,4 +5,6 @@ authors = [
     { name = "RuslanUC", email = "dev_ruslan_uc@protonmail.com" }
 ]
 requires-python = ">=3.15"
-dependencies = []
+dependencies = [
+    "z3-solver>=5.5.0.0",
+]
