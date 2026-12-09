@@ -185,16 +185,14 @@ def check_has_one_loop(board: bytearray, cols: int) -> bool:
             continue
         break
 
-    blocked = 0
-    for i in range(rows):
-        for j in range(cols):
-            blocked += board[i * cols + j] == DIR_NONE
+    blocked = len(board) - board.count(DIR_NONE)
 
     last_i = last_j = -1
     i = start_i
     j = start_j
 
-    visited = {(i, j)}
+    visited = bytearray(len(board))
+    visited[i * cols + j] = 1
 
     while True:
         new_last_i = i
@@ -245,12 +243,13 @@ def check_has_one_loop(board: bytearray, cols: int) -> bool:
         last_j = new_last_j
 
         if i == start_i and j == start_j:
-            return len(visited) == (len(board) - blocked)
+            return visited.count(1) == (len(board) - blocked)
 
-        if (i, j) in visited:
+        this_idx = i * cols + j
+        if visited[this_idx]:
             return False
 
-        visited.add((i, j))
+        visited[this_idx] = 1
 
     return False
 
