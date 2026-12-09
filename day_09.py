@@ -245,7 +245,9 @@ def solve_part2(board: Board) -> Board | None:
     for i, row in enumerate(board):
         for j, col in enumerate(row):
             bits = col.bit_count()
-            if bits <= 1:
+            if bits == 0:
+                return None
+            if bits == 1:
                 continue
 
             if bits < min_bits:
@@ -256,6 +258,9 @@ def solve_part2(board: Board) -> Board | None:
         else:
             continue
         break
+
+    if min_bits == 100:
+        return board if check_has_one_loop(board) else None
 
     i, j = min_pos
 
@@ -273,31 +278,8 @@ def solve_part2(board: Board) -> Board | None:
             (i, j + 1),
         ])
 
-        has_unknown = False
-        maybe_solvable = True
-        for crow in board_copy:
-            for ccol in crow:
-                bits = ccol.bit_count()
-                if bits != 1 and col != DIR_NONE:
-                    has_unknown = True
-                    if not bits:
-                        maybe_solvable = False
-
-                if has_unknown and not maybe_solvable:
-                    break
-            else:
-                continue
-            break
-
-        if not maybe_solvable:
-            continue
-
-        if has_unknown:
-            if solved := solve_part2(board_copy):
-                return solved
-        else:
-            if check_has_one_loop(board_copy):
-                return board_copy
+        if solved := solve_part2(board_copy):
+            return solved
 
     return None
 
