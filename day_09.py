@@ -415,7 +415,7 @@ def main() -> None:
 
     print(f"Unknown before precalculation: {sum(1 for tile in board if BIT_COUNTS[tile] >= 2)}")
 
-    # TODO: this is ugly workaround because it's 12 AM and im too lazy to fix this now, maybe some time later
+    # TODO: this loop is ugly workaround because it's 12 AM and im too lazy to fix this now, maybe some time later
     for p in range(3):
         board = precalculate_for_part2(board, cols)
         fill_possible(board, cols)
