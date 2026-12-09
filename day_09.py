@@ -2,73 +2,141 @@ import copy
 from collections import deque
 
 
-type BoardTile = str | list[str]
-type Board = list[list[BoardTile]]
+type Board = list[list[int]]
+
+DIR_LR = 1 << 0  # -
+DIR_TB = 1 << 1  # |
+DIR_BR = 1 << 2  # F
+DIR_BL = 1 << 3  # 7
+DIR_TR = 1 << 4  # L
+DIR_TL = 1 << 5  # J
+DIR_NONE = 1 << 6  # #
+
+ALL_LEFT = DIR_LR | DIR_BL | DIR_TL
+ALL_RIGHT = DIR_LR | DIR_BR | DIR_TR
+ALL_BOTTOM = DIR_TB | DIR_BR | DIR_BL
+ALL_TOP = DIR_TB | DIR_TR | DIR_TL
 
 
-def check_in(tile: BoardTile, allowed: str) -> bool:
-    return any(t in allowed for t in tile)
+def has(board: list[list[int]], i: int, j: int, dirs: int) -> bool:
+    if i < 0 or i >= len(board) or j < 0 or j >= len(board[0]):
+        return False
+    return bool(board[i][j] & dirs)
 
 
-def check_in_s(tile: BoardTile, allowed: str) -> bool:
-    if isinstance(tile, str):
-        return tile in allowed
-    return False
+def single_does_not_have(board: list[list[int]], i: int, j: int, dirs: int) -> bool:
+    if i < 0 or i >= len(board) or j < 0 or j >= len(board[0]):
+        return True
+    if board[i][j].bit_count() != 1:
+        return True
+    return not (board[i][j] & dirs)
+
+
+CHECKS = {
+    # -
+    DIR_LR: [
+        # should have right on the left
+        lambda board, i, j: has(board, i, j - 1, ALL_RIGHT),
+        # should have left on the right
+        lambda board, i, j: has(board, i, j + 1, ALL_LEFT),
+        # should NOT have CONFIRMED bottom on the top
+        lambda board, i, j: single_does_not_have(board, i - 1, j, ALL_BOTTOM),
+        # should NOT have CONFIRMED top on the bottom
+        lambda board, i, j: single_does_not_have(board, i + 1, j, ALL_TOP),
+    ],
+    # |
+    DIR_TB: [
+        # should have bottom on the top
+        lambda board, i, j: has(board, i - 1, j, ALL_BOTTOM),
+        # should have top on the bottom
+        lambda board, i, j: has(board, i + 1, j, ALL_TOP),
+        # should NOT have CONFIRMED right on the left
+        lambda board, i, j: single_does_not_have(board, i, j - 1, ALL_RIGHT),
+        # should NOT have CONFIRMED left on the right
+        lambda board, i, j: single_does_not_have(board, i, j + 1, ALL_LEFT),
+    ],
+    # F
+    DIR_BR: [
+        # should have left on the right
+        lambda board, i, j: has(board, i, j + 1, ALL_LEFT),
+        # should have top on the bottom
+        lambda board, i, j: has(board, i + 1, j, ALL_TOP),
+        # should NOT have CONFIRMED right on the left
+        lambda board, i, j: single_does_not_have(board, i, j - 1, ALL_RIGHT),
+        # should NOT have CONFIRMED bottom on the top
+        lambda board, i, j: single_does_not_have(board, i - 1, j, ALL_BOTTOM),
+    ],
+    # 7
+    DIR_BL: [
+        # should have right on the left
+        lambda board, i, j: has(board, i, j - 1, ALL_RIGHT),
+        # should have top on the bottom
+        lambda board, i, j: has(board, i + 1, j, ALL_TOP),
+        # should NOT have CONFIRMED left on the right
+        lambda board, i, j: single_does_not_have(board, i, j + 1, ALL_LEFT),
+        # should NOT have CONFIRMED bottom on the top
+        lambda board, i, j: single_does_not_have(board, i - 1, j, ALL_BOTTOM),
+    ],
+    # L
+    DIR_TR: [
+        # should have left on the right
+        lambda board, i, j: has(board, i, j + 1, ALL_LEFT),
+        # should have bottom on the top
+        lambda board, i, j: has(board, i - 1, j, ALL_BOTTOM),
+        # should NOT have CONFIRMED right on the left
+        lambda board, i, j: single_does_not_have(board, i, j - 1, ALL_RIGHT),
+        # should NOT have CONFIRMED top on the bottom
+        lambda board, i, j: single_does_not_have(board, i + 1, j, ALL_TOP),
+    ],
+    # J
+    DIR_TL: [
+        # should have right on the left
+        lambda board, i, j: has(board, i, j - 1, ALL_RIGHT),
+        # should have bottom on the top
+        lambda board, i, j: has(board, i - 1, j, ALL_BOTTOM),
+        # should NOT have CONFIRMED left on the right
+        lambda board, i, j: single_does_not_have(board, i, j + 1, ALL_LEFT),
+        # should NOT have CONFIRMED top on the bottom
+        lambda board, i, j: single_does_not_have(board, i + 1, j, ALL_TOP),
+    ],
+}
+
+
+def check_tile(board: list[list[int]], i: int, j: int) -> bool:
+    tile = board[i][j]
+
+    if tile.bit_count() <= 1:
+        return False
+
+    for direction, checks in CHECKS.items():
+        if (tile & direction) != direction:
+            continue
+        for check in checks:
+            if not check(board, i, j):
+                board[i][j] &= ~direction
+                break
+
+    return tile != board[i][j]
 
 
 def fill_possible(board: Board) -> bool:
+    rows = len(board)
+    cols = len(board[0])
+
     changed = False
+    to_check: deque[tuple[int, int]] = deque([(i, j) for i in range(rows) for j in range(cols)])
 
-    for i, row in enumerate(board):
-        for j, col in enumerate(row):
+    while to_check:
+        i, j = to_check.popleft()
+        if i < 0 or i >= rows or j < 0 or j >= cols:
+            continue
 
-            if not isinstance(col, list):
-                continue
-            not_possible = []
-            for tile in col:
-                if (i == 0 and tile in "|LJ") \
-                        or (i == len(board) - 1 and tile in "|F7") \
-                        or (j == 0 and tile in "-7J") \
-                        or (j == len(row) - 1 and tile in "-FL"):
-                    not_possible.append(tile)
-                    continue
-
-                if tile == "-" and (not check_in(row[j - 1], "-FL") or not check_in(row[j + 1], "-7J")):
-                    not_possible.append(tile)
-                if tile == "-" and ((i - 1 >= 0 and check_in_s(board[i - 1][j], "|F7")) or (i + 1 < len(board) and check_in_s(board[i + 1][j], "|LJ"))):
-                    not_possible.append(tile)
-
-                if tile == "|" and (not check_in(board[i - 1][j], "|F7") or not check_in(board[i + 1][j], "|LJ")):
-                    not_possible.append(tile)
-                if tile == "|" and ((j - 1 >= 0 and check_in_s(row[j - 1], "-FL")) or (j + 1 < len(row) and check_in_s(row[j + 1], "-7J"))):
-                    not_possible.append(tile)
-
-                if tile == "F" and (not check_in(row[j + 1], "-7J") or not check_in(board[i + 1][j], "|LJ")):
-                    not_possible.append(tile)
-                if tile == "F" and ((i - 1 >= 0 and check_in_s(board[i - 1][j], "|F7")) or (j - 1 >= 0 and check_in_s(row[j - 1], "-FL"))):
-                    not_possible.append(tile)
-
-                if tile == "7" and (not check_in(row[j - 1], "-FL") or not check_in(board[i + 1][j], "|LJ")):
-                    not_possible.append(tile)
-                if tile == "7" and ((i - 1 >= 0 and check_in_s(board[i - 1][j], "|F7")) or (j + 1 < len(row) and check_in_s(row[j + 1], "-7J"))):
-                    not_possible.append(tile)
-
-                if tile == "L" and (not check_in(row[j + 1], "-7J") or not check_in(board[i - 1][j], "|F7")):
-                    not_possible.append(tile)
-                if tile == "L" and ((j - 1 >= 0 and check_in_s(row[j - 1], "-FL")) or (i + 1 < len(board) and check_in_s(board[i + 1][j], "|LJ"))):
-                    not_possible.append(tile)
-
-                if tile == "J" and (not check_in(row[j - 1], "-FL") or not check_in(board[i - 1][j], "|F7")):
-                    not_possible.append(tile)
-                if tile == "J" and ((j + 1 < len(row) and check_in_s(row[j + 1], "-7J")) or (i + 1 < len(board) and check_in_s(board[i + 1][j], "|LJ"))):
-                    not_possible.append(tile)
-
-            changed = changed or len(not_possible) > 0
-            for tile in set(not_possible):
-                col.remove(tile)
-
-            if len(col) == 1:
-                row[j] = col[0]
+        if check_tile(board, i, j):
+            changed = True
+            to_check.append((i - 1, j))
+            to_check.append((i, j - 1))
+            to_check.append((i + 1, j))
+            to_check.append((i, j + 1))
 
     return changed
 
@@ -78,7 +146,7 @@ def check_has_one_loop(board: Board) -> bool:
     start_i = 0
     for i in range(len(board)):
         for j in range(len(board[0])):
-            if board[i][j] != "#":
+            if board[i][j] != DIR_NONE:
                 start_i = i
                 start_j = j
                 break
@@ -89,7 +157,7 @@ def check_has_one_loop(board: Board) -> bool:
     blocked = 0
     for row in board:
         for col in row:
-            blocked += col == "#"
+            blocked += col == DIR_NONE
 
     last_i = last_j = -1
     i = start_i
@@ -102,44 +170,44 @@ def check_has_one_loop(board: Board) -> bool:
         new_last_j = j
 
         if last_i < 0:
-            assert board[i][j] == "F"
+            assert board[i][j] == DIR_BR
             last_i = i + 1
             last_j = j
 
         i_diff = last_i - i
 
         match board[i][j]:
-            case "F":
+            case d if d == DIR_BR:
                 if i_diff == 1:
                     j += 1
                 else:
                     i += 1
-            case "7":
+            case d if d == DIR_BL:
                 if i_diff == 1:
                     j -= 1
                 else:
                     i += 1
-            case "L":
+            case d if d == DIR_TR:
                 if i_diff == -1:
                     j += 1
                 else:
                     i -= 1
-            case "J":
+            case d if d == DIR_TL:
                 if i_diff == -1:
                     j -= 1
                 else:
                     i -= 1
-            case "|":
+            case d if d == DIR_TB:
                 if i_diff == -1:
                     i += 1
                 else:
                     i -= 1
-            case "-":
+            case d if d == DIR_LR:
                 if last_j - j == 1:
                     j -= 1
                 else:
                     j += 1
-            case list():
+            case d if d.bit_count() != 1:
                 return False
 
         last_i = new_last_i
@@ -159,21 +227,25 @@ def check_has_one_loop(board: Board) -> bool:
 def solve_part2(board: Board) -> Board | None:
     for i, row in enumerate(board):
         for j, col in enumerate(row):
-            if isinstance(col, str):
+            if col.bit_count() <= 1:
                 continue
-            for tile in board[i][j]:
+
+            for direction in CHECKS:
+                if (col & direction) != direction:
+                    continue
+
                 board_copy = copy.deepcopy(board)
-                board_copy[i][j] = tile
-                while fill_possible(board_copy):
-                    ...
+                board_copy[i][j] = direction
+                fill_possible(board_copy)
 
                 has_unknown = False
                 maybe_solvable = True
                 for crow in board_copy:
                     for ccol in crow:
-                        if isinstance(ccol, list):
+                        bits = ccol.bit_count()
+                        if bits != 1 and col != DIR_NONE:
                             has_unknown = True
-                            if len(ccol) == 0:
+                            if not bits:
                                 maybe_solvable = False
 
                         if has_unknown and not maybe_solvable:
@@ -196,12 +268,22 @@ def solve_part2(board: Board) -> Board | None:
 
 
 COST = {
-    "|": 2,
-    "-": 3,
-    "F": 5,
-    "7": 7,
-    "L": 11,
-    "J": 13,
+    DIR_TB: 2,  # |
+    DIR_LR: 3,  # -
+    DIR_BR: 5,  # F
+    DIR_BL: 7,  # 7
+    DIR_TR: 11,  # L
+    DIR_TL: 13,  # J
+}
+
+DIR_STR = {
+    DIR_TB: "|",
+    DIR_LR: "-",
+    DIR_BR: "F",
+    DIR_BL: "7",
+    DIR_TR: "L",
+    DIR_TL: "J",
+    DIR_NONE: "#",
 }
 
 
@@ -209,27 +291,43 @@ def calculate_time(board: Board) -> int:
     need_time = 0
     for i, row in enumerate(board):
         for j, col in enumerate(row):
-            if not isinstance(col, str):
+            if col.bit_count() != 1:
                 continue
             need_time += COST.get(col, 0) * (1 + i + j * 1000)
     return need_time
 
 
 def main() -> None:
-    with open("inputs/input-09-example-02.txt") as f:
-        board: list[list[str | list[str]]] = list(map(list, f.read().splitlines()))
+    with open("inputs/input-09.txt") as f:
+        board_input: list[list[str]] = list(map(list, f.read().splitlines()))
 
-    for i, row in enumerate(board):
-        for j, col in enumerate(row):
-            if col != ".":
-                continue
-            row[j] = ["|", "-", "F", "7", "L", "J"]
+    board = []
 
-    while fill_possible(board):
-        ...
+    for row in board_input:
+        board.append([])
+        for col in row:
+            match col:
+                case "#":
+                    board[-1].append(DIR_NONE)
+                case ".":
+                    board[-1].append(DIR_LR | DIR_TB | DIR_BR | DIR_BL | DIR_TR | DIR_TL)
+                case "F":
+                    board[-1].append(DIR_BR)
+                case "7":
+                    board[-1].append(DIR_BL)
+                case "L":
+                    board[-1].append(DIR_TR)
+                case "J":
+                    board[-1].append(DIR_TL)
+                case "|":
+                    board[-1].append(DIR_TB)
+                case "-":
+                    board[-1].append(DIR_LR)
+
+    fill_possible(board)
 
     for row in board:
-        print("".join(((c if isinstance(c, str) else ".") for c in row)))
+        print("".join((DIR_STR.get(c, ".") for c in row)))
 
     part1_need_time = calculate_time(board)
     print(f"Part 1: {part1_need_time}")
@@ -237,8 +335,11 @@ def main() -> None:
     solved = solve_part2(board)
     assert solved
 
-    for row in solved:
-        print("".join(((c if isinstance(c, str) else ".") for c in row)))
+    for row in board:
+        print("".join((DIR_STR.get(c, ".") for c in row)))
+
+    part2_need_time = calculate_time(solved)
+    print(f"Part 2: {part2_need_time}")
 
 
 if __name__ == "__main__":
