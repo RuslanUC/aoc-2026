@@ -120,7 +120,11 @@ def check_tile(board: list[list[int]], i: int, j: int) -> bool:
     return tile != board[i][j]
 
 
-def fill_possible(board: Board, initial_cells: list[tuple[int, int]] | None = None) -> bool:
+def fill_possible(
+    board: Board,
+    initial_cells: list[tuple[int, int]] | None = None,
+    unresolved: set[tuple[int, int]] | None = None,
+) -> bool:
     rows = len(board)
     cols = len(board[0])
 
@@ -147,8 +151,16 @@ def fill_possible(board: Board, initial_cells: list[tuple[int, int]] | None = No
     while to_check:
         i, j = to_check.popleft()
         queued[i * cols + j] = 0
+
         if check_tile(board, i, j):
             changed = True
+
+            if unresolved is not None:
+                if BIT_COUNTS[board[i][j]] == 1:
+                    unresolved.discard((i, j))
+                else:
+                    unresolved.add((i, j))
+
             enqueue(i - 1, j)
             enqueue(i, j - 1)
             enqueue(i + 1, j)
@@ -240,47 +252,51 @@ def check_has_one_loop(board: Board) -> bool:
     return False
 
 
-def solve_part2(board: Board) -> Board | None:
-    min_bits = 100
-    min_pos = 0, 0
+def solve_part2(board: Board, unresolved: set[tuple[int, int]]) -> Board | None:
+    min_bits = 7
+    min_pos = -1, -1
 
-    for i, row in enumerate(board):
-        for j, col in enumerate(row):
-            bits = BIT_COUNTS[col]
-            if bits == 0:
-                return None
-            if bits == 1:
-                continue
+    for i, j in unresolved:
+        col = board[i][j]
+        bits = BIT_COUNTS[col]
 
-            if bits < min_bits:
-                min_bits = bits
-                min_pos = i, j
-                if bits == 2:
-                    break
-        else:
-            continue
-        break
+        if bits == 0:
+            return None
 
-    if min_bits == 100:
+        if bits < min_bits:
+            min_bits = bits
+            min_pos = i, j
+
+    if -1 in min_pos:
         return board if check_has_one_loop(board) else None
 
     i, j = min_pos
-
     col = board[i][j]
+
     for direction in CHECKS:
-        if (col & direction) != direction:
+        if not (col & direction):
             continue
 
         board_copy = [row.copy() for row in board]
         board_copy[i][j] = direction
-        fill_possible(board_copy, [
-            (i - 1, j),
-            (i, j - 1),
-            (i + 1, j),
-            (i, j + 1),
-        ])
 
-        if solved := solve_part2(board_copy):
+        child_unresolved = unresolved.copy()
+        child_unresolved.discard(min_pos)
+
+        fill_possible(
+            board_copy,
+            [
+                (i - 1, j),
+                (i, j - 1),
+                (i + 1, j),
+                (i, j + 1),
+            ],
+            child_unresolved,
+        )
+
+        solved = solve_part2(board_copy, child_unresolved)
+
+        if solved is not None:
             return solved
 
     return None
@@ -351,7 +367,7 @@ def main() -> None:
     part1_need_time = calculate_time(board)
     print(f"Part 1: {part1_need_time}")
 
-    solved = solve_part2(board)
+    solved = solve_part2(board, {(i, j) for i in range(len(board)) for j in range(len(board[0])) if BIT_COUNTS[board[i][j]] >= 2})
     assert solved
 
     for row in board:
