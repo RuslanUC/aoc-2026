@@ -22,11 +22,6 @@ def main() -> None:
     with open("inputs/input-09.txt") as f:
         board: list[list[str | list[str]]] = list(map(list, f.read().splitlines()))
 
-    board[0][0] = "F"
-    board[0][-1] = "7"
-    board[-1][0] = "L"
-    board[-1][-1] = "J"
-
     for i, row in enumerate(board):
         row.insert(0, "#")
         row.append("#")
