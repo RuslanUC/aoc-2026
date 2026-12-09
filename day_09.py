@@ -170,38 +170,27 @@ def fill_possible(
     return changed
 
 
-def check_has_one_loop(board: bytearray, cols: int) -> bool:
-    rows = len(board) // cols
+def get_loop_length(board: bytearray, cols: int, start_idx: int, allow_unresolved: bool = True) -> int:
+    i, j = divmod(start_idx, cols)
 
-    start_j = 0
-    start_i = 0
-    for i in range(rows):
-        for j in range(cols):
-            if board[i * cols + j] != DIR_NONE:
-                start_i = i
-                start_j = j
-                break
-        else:
-            continue
-        break
-
-    blocked = len(board) - board.count(DIR_NONE)
-
-    last_i = last_j = -1
-    i = start_i
-    j = start_j
+    if board[start_idx] & (DIR_BR | DIR_BL | DIR_TB):
+        last_i = i + 1
+        last_j = j
+    elif board[start_idx] & (DIR_TR | DIR_TL):
+        last_i = i - 1
+        last_j = j
+    elif board[start_idx] & DIR_LR:
+        last_i = i
+        last_j = j - 1
+    else:
+        return 0
 
     visited = bytearray(len(board))
-    visited[i * cols + j] = 1
+    visited[start_idx] = 1
 
     while True:
         new_last_i = i
         new_last_j = j
-
-        if last_i < 0:
-            assert board[i * cols + j] == DIR_BR
-            last_i = i + 1
-            last_j = j
 
         i_diff = last_i - i
 
@@ -237,19 +226,34 @@ def check_has_one_loop(board: bytearray, cols: int) -> bool:
                 else:
                     j += 1
             case d if BIT_COUNTS[d] != 1:
-                return False
+                if BIT_COUNTS[d] == 0 and not allow_unresolved:
+                    return 1
+                return 0
 
         last_i = new_last_i
         last_j = new_last_j
 
-        if i == start_i and j == start_j:
-            return visited.count(1) == (len(board) - blocked)
+        if i * cols + j == start_idx:
+            return visited.count(1)
 
         this_idx = i * cols + j
         if visited[this_idx]:
-            return False
+            return 0
 
         visited[this_idx] = 1
+
+    return False
+
+
+def check_has_one_loop(board: bytearray, cols: int) -> bool:
+    rows = len(board) // cols
+    blocked = board.count(DIR_NONE)
+
+    for i in range(rows):
+        for j in range(cols):
+            idx = i * cols + j
+            if board[idx] != DIR_NONE:
+                return get_loop_length(board, cols, idx) == (len(board) - blocked)
 
     return False
 
@@ -303,6 +307,37 @@ def solve_part2(board: bytearray, cols: int, unresolved: set[tuple[int, int]]) -
             return solved
 
     return None
+
+
+def precalculate_for_part2(board: bytearray, cols: int) -> bytearray:
+    for idx, tile in enumerate(board):
+        if BIT_COUNTS[tile] < 2:
+            continue
+
+        for direction in CHECKS:
+            if not (tile & direction):
+                continue
+
+            board_copy = board.copy()
+            board_copy[idx] = direction
+
+            i, j = divmod(idx, cols)
+            fill_possible(
+                board_copy,
+                cols,
+                [
+                    (i - 1, j),
+                    (i, j - 1),
+                    (i + 1, j),
+                    (i, j + 1),
+                ],
+            )
+
+            loop = get_loop_length(board_copy, cols, idx)
+            if loop:
+                board[idx] &= ~direction
+
+    return board
 
 
 COST = {
@@ -377,6 +412,14 @@ def main() -> None:
 
     part1_need_time = calculate_time(board, cols)
     print(f"Part 1: {part1_need_time}")
+
+    print(f"Unknown before precalculation: {sum(1 for tile in board if BIT_COUNTS[tile] >= 2)}")
+
+    # TODO: this is ugly workaround because it's 12 AM and im too lazy to fix this now, maybe some time later
+    for p in range(3):
+        board = precalculate_for_part2(board, cols)
+        fill_possible(board, cols)
+        print(f"Unknown after precalculation #{p + 1}: {sum(1 for tile in board if BIT_COUNTS[tile] >= 2)}")
 
     solved = solve_part2(board, cols, {(i, j) for i in range(rows) for j in range(cols) if BIT_COUNTS[board[i * cols + j]] >= 2})
     assert solved
