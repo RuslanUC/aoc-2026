@@ -16,6 +16,8 @@ ALL_RIGHT = DIR_LR | DIR_BR | DIR_TR
 ALL_BOTTOM = DIR_TB | DIR_BR | DIR_BL
 ALL_TOP = DIR_TB | DIR_TR | DIR_TL
 
+BIT_COUNTS = bytes(i.bit_count() for i in range(128))
+
 
 def has(board: list[list[int]], i: int, j: int, dirs: int) -> bool:
     if i < 0 or i >= len(board) or j < 0 or j >= len(board[0]):
@@ -26,7 +28,7 @@ def has(board: list[list[int]], i: int, j: int, dirs: int) -> bool:
 def single_does_not_have(board: list[list[int]], i: int, j: int, dirs: int) -> bool:
     if i < 0 or i >= len(board) or j < 0 or j >= len(board[0]):
         return True
-    if board[i][j].bit_count() != 1:
+    if BIT_COUNTS[board[i][j]] != 1:
         return True
     return not (board[i][j] & dirs)
 
@@ -104,7 +106,7 @@ CHECKS = {
 def check_tile(board: list[list[int]], i: int, j: int) -> bool:
     tile = board[i][j]
 
-    if tile.bit_count() <= 1:
+    if BIT_COUNTS[tile] <= 1:
         return False
 
     for direction, checks in CHECKS.items():
@@ -221,7 +223,7 @@ def check_has_one_loop(board: Board) -> bool:
                     j -= 1
                 else:
                     j += 1
-            case d if d.bit_count() != 1:
+            case d if BIT_COUNTS[d] != 1:
                 return False
 
         last_i = new_last_i
@@ -244,7 +246,7 @@ def solve_part2(board: Board) -> Board | None:
 
     for i, row in enumerate(board):
         for j, col in enumerate(row):
-            bits = col.bit_count()
+            bits = BIT_COUNTS[col]
             if bits == 0:
                 return None
             if bits == 1:
@@ -308,7 +310,7 @@ def calculate_time(board: Board) -> int:
     need_time = 0
     for i, row in enumerate(board):
         for j, col in enumerate(row):
-            if col.bit_count() != 1:
+            if BIT_COUNTS[col] != 1:
                 continue
             need_time += COST.get(col, 0) * (1 + i + j * 1000)
     return need_time
