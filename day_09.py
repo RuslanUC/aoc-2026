@@ -1,18 +1,27 @@
-def check_in(tile: str | list[str], allowed: str) -> bool:
+import copy
+from collections import deque
+
+
+type BoardTile = str | list[str]
+type Board = list[list[BoardTile]]
+
+
+def check_in(tile: BoardTile, allowed: str) -> bool:
     return any(t in allowed for t in tile)
 
 
-def check_in_s(tile: str | list[str], allowed: str) -> bool:
+def check_in_s(tile: BoardTile, allowed: str) -> bool:
     if isinstance(tile, str):
         return tile in allowed
     return False
 
 
-def fill_possible(board: list[list[str | list[str]]]) -> bool:
+def fill_possible(board: Board) -> bool:
     changed = False
 
     for i, row in enumerate(board):
         for j, col in enumerate(row):
+
             if not isinstance(col, list):
                 continue
             not_possible = []
@@ -64,6 +73,128 @@ def fill_possible(board: list[list[str | list[str]]]) -> bool:
     return changed
 
 
+def check_has_one_loop(board: Board) -> bool:
+    start_j = 0
+    start_i = 0
+    for i in range(len(board)):
+        for j in range(len(board[0])):
+            if board[i][j] != "#":
+                start_i = i
+                start_j = j
+                break
+        else:
+            continue
+        break
+
+    blocked = 0
+    for row in board:
+        for col in row:
+            blocked += col == "#"
+
+    last_i = last_j = -1
+    i = start_i
+    j = start_j
+
+    visited = {(i, j)}
+
+    while True:
+        new_last_i = i
+        new_last_j = j
+
+        if last_i < 0:
+            assert board[i][j] == "F"
+            last_i = i + 1
+            last_j = j
+
+        i_diff = last_i - i
+
+        match board[i][j]:
+            case "F":
+                if i_diff == 1:
+                    j += 1
+                else:
+                    i += 1
+            case "7":
+                if i_diff == 1:
+                    j -= 1
+                else:
+                    i += 1
+            case "L":
+                if i_diff == -1:
+                    j += 1
+                else:
+                    i -= 1
+            case "J":
+                if i_diff == -1:
+                    j -= 1
+                else:
+                    i -= 1
+            case "|":
+                if i_diff == -1:
+                    i += 1
+                else:
+                    i -= 1
+            case "-":
+                if last_j - j == 1:
+                    j -= 1
+                else:
+                    j += 1
+            case list():
+                return False
+
+        last_i = new_last_i
+        last_j = new_last_j
+
+        if i == start_i and j == start_j:
+            return len(visited) == (len(board) * len(board[0]) - blocked)
+
+        if (i, j) in visited:
+            return False
+
+        visited.add((i, j))
+
+    return False
+
+
+def solve_part2(board: Board) -> Board | None:
+    for i, row in enumerate(board):
+        for j, col in enumerate(row):
+            if isinstance(col, str):
+                continue
+            for tile in board[i][j]:
+                board_copy = copy.deepcopy(board)
+                board_copy[i][j] = tile
+                while fill_possible(board_copy):
+                    ...
+
+                has_unknown = False
+                maybe_solvable = True
+                for crow in board_copy:
+                    for ccol in crow:
+                        if isinstance(ccol, list):
+                            has_unknown = True
+                            if len(ccol) == 0:
+                                maybe_solvable = False
+
+                        if has_unknown and not maybe_solvable:
+                            break
+                    else:
+                        continue
+                    break
+
+                if not maybe_solvable:
+                    continue
+
+                if has_unknown:
+                    if solved := solve_part2(board_copy):
+                        return solved
+                else:
+                    if check_has_one_loop(board_copy):
+                        return board_copy
+
+    return None
+
+
 COST = {
     "|": 2,
     "-": 3,
@@ -72,6 +203,16 @@ COST = {
     "L": 11,
     "J": 13,
 }
+
+
+def calculate_time(board: Board) -> int:
+    need_time = 0
+    for i, row in enumerate(board):
+        for j, col in enumerate(row):
+            if not isinstance(col, str):
+                continue
+            need_time += COST.get(col, 0) * (1 + i + j * 1000)
+    return need_time
 
 
 def main() -> None:
@@ -90,14 +231,14 @@ def main() -> None:
     for row in board:
         print("".join(((c if isinstance(c, str) else ".") for c in row)))
 
-    part1_need_time = 0
-    for i, row in enumerate(board):
-        for j, col in enumerate(row):
-            if not isinstance(col, str):
-                continue
-            part1_need_time += COST.get(col, 0) * (1 + i + j * 1000)
-
+    part1_need_time = calculate_time(board)
     print(f"Part 1: {part1_need_time}")
+
+    solved = solve_part2(board)
+    assert solved
+
+    for row in solved:
+        print("".join(((c if isinstance(c, str) else ".") for c in row)))
 
 
 if __name__ == "__main__":
