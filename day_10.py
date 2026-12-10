@@ -73,19 +73,27 @@ def move_robots(region: list[str], robots: tuple[tuple[int, int], ...], di: int,
     )
 
 
+MOVES_DESCRIPTIONS = {
+    (-1, 0): "U",
+    (1, 0): "D",
+    (0, 1): "R",
+    (0, -1): "L",
+}
+
+
 def part2_process_region(region: list[str]) -> int:
     robots = tuple((i, j) for i, row in enumerate(region) for j, col in enumerate(row) if col == "@")
     shelters = [(i, j) for i, row in enumerate(region) for j, col in enumerate(row) if col == "S"]
     distances_to_shelters = [make_distance_map(region, i, j) for i, j in shelters]
     robots_shelters = get_robots_shelters(distances_to_shelters, robots)
 
-    shelter_distances = [
+    shelter_distances = sum(
         distances_to_shelters[shelter_idx][ri][rj]
         for (ri, rj), shelter_idx in zip(robots, robots_shelters)
-    ]
+    )
 
     queue: deque[tuple[tuple[tuple[int, int], ...], int, int]] = deque([
-        (robots, sum(shelter_distances), 0)
+        (robots, shelter_distances, 0)
     ])
     visited: set[tuple[tuple[int, int], ...]] = {robots}
 
@@ -105,8 +113,6 @@ def part2_process_region(region: list[str]) -> int:
             if new_distances == 0:
                 print("!!!", instructions, "!!!")
                 return instructions + 1
-            if shelter_distances < new_distances:
-                continue
 
             queue.append((new_positions, new_distances, instructions + 1))
             visited.add(new_positions)
@@ -124,7 +130,7 @@ def solve_part2(regions: list[list[str]]) -> None:
 
 
 def main() -> None:
-    with open("inputs/input-10-example.txt") as f:
+    with open("inputs/input-10.txt") as f:
         lines: list[str] = f.read().splitlines()
 
     regions = [[]]
