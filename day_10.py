@@ -87,15 +87,6 @@ def part2_process_region(region: list[str]) -> int:
         for shelter_idx in robots_shelters
     )
 
-    robots = tuple(
-        i * cols + j
-        for i, j in robots_ij
-    )
-
-    instructions: dict[tuple[int, ...], int] = {robots: 0}
-    priorities: dict[tuple[int, ...], int] = {robots: 0}
-    queue: list[tuple[int, tuple[int, ...]]] = [(0, robots)]
-
     moves: list[list[int]] = []
     for di, dj in (
             (-1, 0),
@@ -112,33 +103,38 @@ def part2_process_region(region: list[str]) -> int:
                     continue
                 moves[-1][i * cols + j] = ni * cols + nj
 
-    while queue:
-        _, robots_positions = heapq.heappop(queue)
-        del priorities[robots_positions]
+    def heuristic(check_positions: tuple[int, ...]) -> int:
+        return max(
+            distances_to_shelters[shelter_idx][idx // cols][idx % cols]
+            for shelter_idx, idx in zip(robots_shelters, check_positions)
+        )
 
-        new_instructions = instructions[robots_positions] + 1
+    robots = tuple(i * cols + j for i, j in robots_ij)
+
+    instructions: dict[tuple[int, ...], int] = {robots: 0}
+    queue: list[tuple[int, int, tuple[int, ...]]] = [(0, 0, robots)]
+
+    while queue:
+        _, pos_instructions, robots_positions = heapq.heappop(queue)
+
+        if pos_instructions != instructions[robots_positions]:
+            continue
+
+        if robots_positions == robots_shelters_pos:
+            return pos_instructions
+
+        new_instructions = pos_instructions + 1
 
         for destinations in moves:
             new_positions = tuple(destinations[idx] for idx in robots_positions)
-            if robots_positions == new_positions or new_instructions >= instructions.get(new_positions, float("inf")):
+            if robots_positions == new_positions:
                 continue
 
-            if new_positions == robots_shelters_pos:
-                print("!!!", new_instructions, "!!!")
-                return new_instructions
+            if new_instructions >= instructions.get(new_positions, float("inf")):
+                continue
 
-            if new_positions in priorities:
-                queue.remove((priorities[new_positions], new_positions))
-                heapq.heapify(queue)
-
-            priority = new_instructions + max(
-                distances_to_shelters[shelter_idx][idx // cols][idx % cols]
-                for shelter_idx, idx in zip(robots_shelters, new_positions)
-            )
-
-            heapq.heappush(queue, (priority, new_positions))
             instructions[new_positions] = new_instructions
-            priorities[new_positions] = priority
+            heapq.heappush(queue, (new_instructions + heuristic(new_positions), new_instructions, new_positions))
 
     raise RuntimeError
 
@@ -163,7 +159,7 @@ def main() -> None:
         else:
             regions[-1].append(line)
 
-    # solve_part1(regions)
+    solve_part1(regions)
     solve_part2(regions)
 
 
