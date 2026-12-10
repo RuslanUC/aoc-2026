@@ -95,7 +95,6 @@ def part2_process_region(region: list[str]) -> int:
     instructions: dict[tuple[int, ...], int] = {robots: 0}
     priorities: dict[tuple[int, ...], int] = {robots: 0}
     queue: list[tuple[int, tuple[int, ...]]] = [(0, robots)]
-    visited: set[tuple[int, ...]] = {robots}
 
     moves: list[list[int]] = []
     for di, dj in (
@@ -118,11 +117,10 @@ def part2_process_region(region: list[str]) -> int:
         del priorities[robots_positions]
 
         new_instructions = instructions[robots_positions] + 1
-        del instructions[robots_positions]
 
         for destinations in moves:
             new_positions = tuple(destinations[idx] for idx in robots_positions)
-            if robots_positions == new_positions or new_positions in visited:
+            if robots_positions == new_positions or new_instructions >= instructions.get(new_positions, float("inf")):
                 continue
 
             if new_positions == robots_shelters_pos:
@@ -141,7 +139,6 @@ def part2_process_region(region: list[str]) -> int:
             heapq.heappush(queue, (priority, new_positions))
             instructions[new_positions] = new_instructions
             priorities[new_positions] = priority
-            visited.add(new_positions)
 
     raise RuntimeError
 
