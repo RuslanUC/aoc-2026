@@ -1,5 +1,5 @@
 from collections import deque
-from typing import Iterable, Sequence
+from typing import Sequence
 
 NO_PATH = 99999
 
@@ -73,32 +73,20 @@ def move_robots(region: list[str], robots: tuple[tuple[int, int], ...], di: int,
     )
 
 
-MOVES_DESCRIPTIONS = {
-    (-1, 0): "U",
-    (1, 0): "D",
-    (0, 1): "R",
-    (0, -1): "L",
-}
-
-
 def part2_process_region(region: list[str]) -> int:
     robots = tuple((i, j) for i, row in enumerate(region) for j, col in enumerate(row) if col == "@")
     shelters = [(i, j) for i, row in enumerate(region) for j, col in enumerate(row) if col == "S"]
     distances_to_shelters = [make_distance_map(region, i, j) for i, j in shelters]
     robots_shelters = get_robots_shelters(distances_to_shelters, robots)
+    robots_shelters_pos = tuple(shelters[shelter_idx] for shelter_idx in robots_shelters)
 
-    shelter_distances = sum(
-        distances_to_shelters[shelter_idx][ri][rj]
-        for (ri, rj), shelter_idx in zip(robots, robots_shelters)
-    )
-
-    queue: deque[tuple[tuple[tuple[int, int], ...], int, int]] = deque([
-        (robots, shelter_distances, 0)
+    queue: deque[tuple[tuple[tuple[int, int], ...], int]] = deque([
+        (robots, 0)
     ])
     visited: set[tuple[tuple[int, int], ...]] = {robots}
 
     while queue:
-        robots_positions, shelter_distances, instructions = queue.popleft()
+        robots_positions, instructions = queue.popleft()
         for di, dj in (
                 (-1, 0),
                 (1, 0),
@@ -109,12 +97,11 @@ def part2_process_region(region: list[str]) -> int:
             if new_positions in visited:
                 continue
 
-            new_distances = sum(get_shelter_distances(distances_to_shelters, new_positions, robots_shelters))
-            if new_distances == 0:
-                print("!!!", instructions, "!!!")
+            if new_positions == robots_shelters_pos:
+                print("!!!", instructions + 1, "!!!")
                 return instructions + 1
 
-            queue.append((new_positions, new_distances, instructions + 1))
+            queue.append((new_positions, instructions + 1))
             visited.add(new_positions)
 
     raise RuntimeError
