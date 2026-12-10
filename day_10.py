@@ -74,26 +74,51 @@ def move_robots(region: list[str], robots: tuple[tuple[int, int], ...], di: int,
 
 
 def part2_process_region(region: list[str]) -> int:
-    robots = tuple((i, j) for i, row in enumerate(region) for j, col in enumerate(row) if col == "@")
+    rows = len(region)
+    cols = len(region[0])
+
+    robots_ij = tuple((i, j) for i, row in enumerate(region) for j, col in enumerate(row) if col == "@")
     shelters = [(i, j) for i, row in enumerate(region) for j, col in enumerate(row) if col == "S"]
     distances_to_shelters = [make_distance_map(region, i, j) for i, j in shelters]
-    robots_shelters = get_robots_shelters(distances_to_shelters, robots)
-    robots_shelters_pos = tuple(shelters[shelter_idx] for shelter_idx in robots_shelters)
+    robots_shelters = get_robots_shelters(distances_to_shelters, robots_ij)
+    robots_shelters_pos = tuple(
+        shelters[shelter_idx][0] * cols + shelters[shelter_idx][1]
+        for shelter_idx in robots_shelters
+    )
 
-    queue: deque[tuple[tuple[tuple[int, int], ...], int]] = deque([
+    robots = tuple(
+        i * cols + j
+        for i, j in robots_ij
+    )
+
+    queue: deque[tuple[tuple[int, ...], int]] = deque([
         (robots, 0)
     ])
-    visited: set[tuple[tuple[int, int], ...]] = {robots}
+    visited: set[tuple[int, ...]] = {robots}
+
+    moves: list[list[int]] = []
+    for di, dj in (
+            (-1, 0),
+            (1, 0),
+            (0, 1),
+            (0, -1),
+    ):
+        moves.append([i for i in range(rows * cols)])
+        for i in range(rows):
+            for j in range(cols):
+                ni = i + di
+                nj = j + dj
+                if region[i][j] == "#" or region[ni][nj] == "#":
+                    continue
+                moves[-1][i * cols + j] = ni * cols + nj
 
     while queue:
         robots_positions, instructions = queue.popleft()
-        for di, dj in (
-                (-1, 0),
-                (1, 0),
-                (0, 1),
-                (0, -1),
-        ):
-            new_positions = move_robots(region, robots_positions, di, dj)
+        for destinations in moves:
+            new_positions = tuple(destinations[idx] for idx in robots_positions)
+            if robots_positions == new_positions:
+                continue
+
             if new_positions in visited:
                 continue
 
