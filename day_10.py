@@ -1,3 +1,4 @@
+import heapq
 from collections import deque
 from typing import Sequence
 
@@ -91,9 +92,9 @@ def part2_process_region(region: list[str]) -> int:
         for i, j in robots_ij
     )
 
-    queue: deque[tuple[tuple[int, ...], int]] = deque([
-        (robots, 0)
-    ])
+    instructions: dict[tuple[int, ...], int] = {robots: 0}
+    priorities: dict[tuple[int, ...], int] = {robots: 0}
+    queue: list[tuple[int, tuple[int, ...]]] = [(0, robots)]
     visited: set[tuple[int, ...]] = {robots}
 
     moves: list[list[int]] = []
@@ -113,17 +114,33 @@ def part2_process_region(region: list[str]) -> int:
                 moves[-1][i * cols + j] = ni * cols + nj
 
     while queue:
-        robots_positions, instructions = queue.popleft()
+        _, robots_positions = heapq.heappop(queue)
+        del priorities[robots_positions]
+
+        new_instructions = instructions[robots_positions] + 1
+        del instructions[robots_positions]
+
         for destinations in moves:
             new_positions = tuple(destinations[idx] for idx in robots_positions)
             if robots_positions == new_positions or new_positions in visited:
                 continue
 
             if new_positions == robots_shelters_pos:
-                print("!!!", instructions + 1, "!!!")
-                return instructions + 1
+                print("!!!", new_instructions, "!!!")
+                return new_instructions
 
-            queue.append((new_positions, instructions + 1))
+            if new_positions in priorities:
+                queue.remove((priorities[new_positions], new_positions))
+                heapq.heapify(queue)
+
+            priority = new_instructions + max(
+                distances_to_shelters[shelter_idx][idx // cols][idx % cols]
+                for shelter_idx, idx in zip(robots_shelters, new_positions)
+            )
+
+            heapq.heappush(queue, (priority, new_positions))
+            instructions[new_positions] = new_instructions
+            priorities[new_positions] = priority
             visited.add(new_positions)
 
     raise RuntimeError
