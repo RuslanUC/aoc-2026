@@ -81,47 +81,42 @@ def part2_process_region(region: list[str]) -> int:
     shelters = [(i, j) for i, row in enumerate(region) for j, col in enumerate(row) if col == "S"]
     distances_to_shelters = [make_distance_map(region, i, j) for i, j in shelters]
     robots_shelters = get_robots_shelters(distances_to_shelters, robots_ij)
-    robots_shelters_pos = "".join(
-        chr(shelters[shelter_idx][0] * cols + shelters[shelter_idx][1])
+    robots_shelters_pos = tuple(
+        shelters[shelter_idx][0] * cols + shelters[shelter_idx][1]
         for shelter_idx in robots_shelters
     )
 
-    robots = "".join(
-        chr(i * cols + j)
+    robots = tuple(
+        i * cols + j
         for i, j in robots_ij
     )
 
-    queue: deque[tuple[str, int]] = deque([
+    queue: deque[tuple[tuple[int, ...], int]] = deque([
         (robots, 0)
     ])
-    visited: set[str] = {robots}
+    visited: set[tuple[int, ...]] = {robots}
 
-    moves: list[str] = []
+    moves: list[list[int]] = []
     for di, dj in (
             (-1, 0),
             (1, 0),
             (0, 1),
             (0, -1),
     ):
-        table = []
+        moves.append([i for i in range(rows * cols)])
         for i in range(rows):
             for j in range(cols):
                 ni = i + di
                 nj = j + dj
                 if region[i][j] == "#" or region[ni][nj] == "#":
-                    ni = i
-                    nj = j
-                table.append(chr(ni * cols + nj))
-        moves.append("".join(table))
+                    continue
+                moves[-1][i * cols + j] = ni * cols + nj
 
     while queue:
         robots_positions, instructions = queue.popleft()
-        for translation in moves:
-            new_positions = robots_positions.translate(translation)
-            if robots_positions == new_positions:
-                continue
-
-            if new_positions in visited:
+        for destinations in moves:
+            new_positions = tuple(destinations[idx] for idx in robots_positions)
+            if robots_positions == new_positions or new_positions in visited:
                 continue
 
             if new_positions == robots_shelters_pos:
