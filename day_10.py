@@ -1,32 +1,119 @@
 from collections import deque
 
 
-def get_min_path(region: list[str], from_i: int, from_j: int, to_i: int, to_j: int) -> int | None:
+NO_PATH = 99999
+
+
+def make_distance_map(region: list[str], from_i: int, from_j: int) -> list[list[int]]:
     queue: deque[tuple[int, int, int]] = deque([(from_i, from_j, 0)])
-    visited = set()
+    visited = {(from_i, from_j)}
+
+    distances = [[NO_PATH] * len(region[0]) for _ in region]
 
     while queue:
         i, j, dist = queue.popleft()
+        distances[i][j] = min(dist, distances[i][j])
         for di, dj in (
-            (-1, 0),
-            (1, 0),
-            (0, 1),
-            (0, -1),
+                (-1, 0),
+                (1, 0),
+                (0, 1),
+                (0, -1),
         ):
             ni = i + di
             nj = j + dj
             pos = (ni, nj)
-            if ni == to_i and nj == to_j:
-                return dist + 1
             if region[ni][nj] != "#" and pos not in visited:
                 queue.append((ni, nj, dist + 1))
                 visited.add(pos)
 
-    return None
+    return distances
+
+
+def get_robots_shelters(distances: list[list[list[int]]], robots: list[tuple[int, int]]) -> list[int]:
+    robots_shelters: list[int] = [-1] * len(robots)
+
+    for ridx, (ri, rj) in enumerate(robots):
+        for sidx, shelter_distances in enumerate(distances):
+            shelter_distances = distances[sidx]
+            if shelter_distances[ri][rj] != NO_PATH:
+                assert robots_shelters[ridx] == -1
+                robots_shelters[ridx] = sidx
+
+    return robots_shelters
+
+
+def get_shelter_distances(
+        distances: list[list[list[int]]], robots: list[tuple[int, int]], robots_shelters: list[int],
+) -> list[int]:
+    return [
+        distances[shelter_idx][ri][rj]
+        for (ri, rj), shelter_idx in zip(robots, robots_shelters)
+    ]
+
+
+def solve_part1(regions: list[list[str]]) -> None:
+    total_instructions = 1
+
+    for reg in regions:
+        robots = [(i, j) for i, row in enumerate(reg) for j, col in enumerate(row) if col == "@"]
+        shelters = [(i, j) for i, row in enumerate(reg) for j, col in enumerate(row) if col == "S"]
+        distances_to_shelters = [make_distance_map(reg, i, j) for i, j in shelters]
+        robots_shelters = get_robots_shelters(distances_to_shelters, robots)
+
+        region_instructions = sum(get_shelter_distances(distances_to_shelters, robots, robots_shelters))
+        total_instructions *= region_instructions
+
+    print(f"Part 1: {total_instructions}")
+
+
+def move_robots(region: list[str], robots: list[tuple[int, int]], di: int, dj: int) -> list[tuple[int, int]]:
+    return [
+        (i + di, j + dj) if region[i + di][j + dj] != "#" else (i, j)
+        for i, j in robots
+    ]
+
+
+def solve_part2(regions: list[list[str]]) -> None:
+    total_instructions = 1
+
+    for reg in regions:
+        robots = [(i, j) for i, row in enumerate(reg) for j, col in enumerate(row) if col == "@"]
+        shelters = [(i, j) for i, row in enumerate(reg) for j, col in enumerate(row) if col == "S"]
+        distances_to_shelters = [make_distance_map(reg, i, j) for i, j in shelters]
+        robots_shelters = get_robots_shelters(distances_to_shelters, robots)
+
+        shelter_distances = [
+            distances_to_shelters[shelter_idx][ri][rj]
+            for (ri, rj), shelter_idx in zip(robots, robots_shelters)
+        ]
+
+        queue: deque[tuple[list[tuple[int, int]], int, int]] = deque([
+            (robots, sum(shelter_distances), 0)
+        ])
+
+        while queue:
+            robots_positions, shelter_distances, instructions = queue.popleft()
+            # print(instructions)
+            for di, dj in (
+                    (-1, 0),
+                    (1, 0),
+                    (0, 1),
+                    (0, -1),
+            ):
+                new_positions = move_robots(reg, robots_positions, di, dj)
+                new_distances = sum(get_shelter_distances(distances_to_shelters, new_positions, robots_shelters))
+                if new_distances == 0:
+                    return
+                if shelter_distances < new_distances:
+                    continue
+
+                queue.append((new_positions, new_distances, instructions + 1))
+
+    print(f"Part 2: {total_instructions}")
 
 
 def main() -> None:
-    with open("inputs/input-10.txt") as f:
+    with open("inputs/input-10-example.txt") as f:
         lines: list[str] = f.read().splitlines()
 
     regions = [[]]
@@ -36,29 +123,8 @@ def main() -> None:
         else:
             regions[-1].append(line)
 
-    total_instructions = 1
-
-    for reg in regions:
-        robots = [(i, j) for i, row in enumerate(reg) for j, col in enumerate(row) if col == "@"]
-        shelters = [(i, j) for i, row in enumerate(reg) for j, col in enumerate(row) if col == "S"]
-
-        robots_shelters = []
-
-        for ri, rj in robots:
-            robots_shelters.append([])
-            for sidx, (si, sj) in enumerate(shelters):
-                if dist := get_min_path(reg, ri, rj, si, sj):
-                    robots_shelters[-1].append((sidx, dist))
-
-        region_instructions = 0
-        for robot_shelters in robots_shelters:
-            if len(robot_shelters) != 1:
-                raise RuntimeError
-            region_instructions += robot_shelters[0][1]
-
-        total_instructions *= region_instructions
-
-    print(f"Part 1: {total_instructions}")
+    # solve_part1(regions)
+    solve_part2(regions)
 
 
 if __name__ == "__main__":
