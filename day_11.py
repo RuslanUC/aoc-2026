@@ -18,6 +18,34 @@ def _eval_operand(acc: int, op: str | int) -> int:
     return cast(int, op)
 
 
+def ranges_intersect(a: tuple[int, int], b: tuple[int, int]) -> tuple[int, int] | None:
+    lo = max(a[0], b[0])
+    hi = min(a[1], b[1])
+    if lo > hi:
+        return None
+    return lo, hi
+
+
+def ranges_merge(ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    ranges.sort()
+
+    result = []
+
+    for start, end in ranges:
+        if not result:
+            result.append((start, end))
+            continue
+
+        last_start, last_end = result[-1]
+        if last_start <= start <= last_end or last_end + 1 == start:
+            result[-1] = (last_start, max(last_end, end))
+        else:
+            result.append((start, end))
+
+    return result
+
+
+
 class Condition:
     def __init__(self, op: Literal[">", "<"], lhs: str, rhs: str) -> None:
         self.op = op
@@ -42,6 +70,53 @@ class Condition:
     def __repr__(self) -> str:
         return f"Condition(\"{self.lhs} {self.op} {self.rhs}\")"
 
+    def get_run_range(self) -> tuple[int, int]:
+        if self.op == ">":
+            if self.lhs == "acc":
+                # acc > rhs
+                # then range is [rhs + 1, inf]
+                return int(self.rhs) + 1, 2 ** 64
+            else:
+                # lhs > acc
+                # acc < lhs
+                # then range is [-inf, lhs - 1]
+                return -(2 ** 64), int(self.lhs) - 1
+        else:
+            if self.lhs == "acc":
+                # acc < rhs
+                # then range is [-inf, rhs - 1]
+                return -(2 ** 64), int(self.rhs) - 1
+            else:
+                # lhs < acc
+                # acc > lhs
+                # then range is [lhs + 1, inf]
+                return int(self.lhs) + 1, 2 ** 64
+
+    def get_skip_range(self) -> tuple[int, int]:
+        if self.op == ">":
+            if self.lhs == "acc":
+                # acc > rhs
+                # then range is [rhs + 1, inf]
+                # then skip range is [-inf, rhs]
+                return -(2 ** 64), int(self.rhs)
+            else:
+                # lhs > acc
+                # acc < lhs
+                # then range is [-inf, lhs - 1]
+                # then skip range is [lhs, inf]
+                return int(self.lhs), 2 ** 64
+        else:
+            if self.lhs == "acc":
+                # acc < rhs
+                # then range is [-inf, rhs - 1]
+                # then skip range is [rhs, inf]
+                return int(self.rhs), 2 ** 64
+            else:
+                # lhs < acc
+                # acc > lhs
+                # then range is [lhs + 1, inf]
+                # then skip range is [-inf, lhs]
+                return -(2 ** 64), int(self.lhs)
 
 class Instruction:
     def __init__(self, op: Literal["+", "-"], lhs: str, rhs: str, condition: Condition | None) -> None:
@@ -63,27 +138,34 @@ class Instruction:
             return acc
         return self._eval_func(acc)
 
-    def eval_reversed(self, acc: int) -> list[int]:
-        match (self.lhs, self.op, self.rhs):
-            case ("acc", "+", rhs):
-                before = acc - int(rhs)
-            case (lhs, "+", "acc"):
-                before = acc - int(lhs)
-            case ("acc", "-", rhs):
-                before = acc + int(rhs)
-            case (lhs, "-", "acc"):
-                before = int(lhs) - acc
-            case _:
-                raise RuntimeError
+    def eval_reversed(self, ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        result = []
 
-        if self.condition is not None:
-            before_values = set()
-            if self.condition.check(before):
-                before_values.add(before)
-            if not self.condition.check(acc):
-                before_values.add(acc)
-            return list(before_values)
-        return [before]
+        for range_ in ranges:
+            match (self.lhs, self.op, self.rhs):
+                case ("acc", "+", rhs):
+                    before = (range_[0] - int(rhs), range_[1] - int(rhs))
+                case (lhs, "+", "acc"):
+                    before = (range_[0] - int(lhs), range_[1] - int(lhs))
+                case ("acc", "-", rhs):
+                    before = (range_[0] + int(rhs), range_[1] + int(rhs))
+                case (lhs, "-", "acc"):
+                    before = (int(lhs) - range_[1], int(lhs) - range_[0])
+                case _:
+                    raise RuntimeError
+
+            if self.condition is None:
+                result.append(before)
+                continue
+
+            before_values = []
+            if before_range := ranges_intersect(before, self.condition.get_run_range()):
+                before_values.append(before_range)
+            if acc_range := ranges_intersect(range_, self.condition.get_skip_range()):
+                before_values.append(acc_range)
+            result.extend(before_values)
+
+        return ranges_merge(result)
 
     @classmethod
     def parse(cls, instruction: str) -> Instruction:
@@ -115,27 +197,20 @@ def solve_part1(instructions: list[Instruction]) -> None:
 def solve_part2(instructions: list[Instruction]) -> None:
     instructions.reverse()
 
-    queue: deque[tuple[int, int]] = deque([(TARGET_VALUE, 0)])
-    start_values = set()
+    ranges = [(TARGET_VALUE, TARGET_VALUE)]
 
-    while queue:
-        acc, instr_idx = queue.popleft()
-        if instr_idx >= len(instructions):
-            start_values.add(acc)
-            continue
+    for instr in instructions:
+        ranges = instr.eval_reversed(ranges)
 
-        instr = instructions[instr_idx]
-        instr_idx += 1
+    total_start_values = 0
+    for start, end in ranges:
+        total_start_values += end - start + 1
 
-        for new_acc in instr.eval_reversed(acc):
-            queue.append((new_acc, instr_idx))
-
-    print(len(start_values))
-    print(sorted(start_values))
+    print(f"Part 2: {total_start_values}")
 
 
 def main() -> None:
-    with open("inputs/input-11-example.txt") as f:
+    with open("inputs/input-11.txt") as f:
         lines: list[str] = f.read().splitlines()
 
     instructions = [
