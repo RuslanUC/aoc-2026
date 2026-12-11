@@ -35,6 +35,9 @@ class Condition:
         lhs, operator, rhs = re.split(r" ([><]) ", condition)
         return Condition(cast(Literal["<", ">"], operator), lhs, rhs)
 
+    def __repr__(self) -> str:
+        return f"Condition(\"{self.lhs} {self.op} {self.rhs}\")"
+
 
 class Instruction:
     def __init__(self, op: Literal["+", "-"], lhs: str, rhs: str, condition: Condition | None) -> None:
@@ -43,6 +46,7 @@ class Instruction:
         self.rhs = _number_or_acc(rhs)
         self.condition = condition
         self._eval_func: Callable[[int], int] = self._plus if op == "+" else self._minus
+        self._eval_rev_func: Callable[[int], int] = self._minus if op == "+" else self._plus
 
     def _plus(self, acc: int) -> int:
         return _eval_operand(acc, self.lhs) + _eval_operand(acc, self.rhs)
@@ -65,6 +69,12 @@ class Instruction:
 
         lhs, operator, rhs = re.split(r" ([+\-]) ", instruction)
         return Instruction(cast(Literal["+", "-"], operator), lhs, rhs, condition)
+
+    def __repr__(self) -> str:
+        condition_repr = ""
+        if self.condition:
+            condition_repr = f", {self.condition!r}"
+        return f"Instruction(\"{self.lhs} {self.op} {self.rhs}\"{condition_repr})"
 
 
 def main() -> None:
