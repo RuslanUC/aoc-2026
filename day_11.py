@@ -1,5 +1,9 @@
 import re
+from collections import deque
 from typing import Literal, Callable, cast
+
+
+TARGET_VALUE = 2026
 
 
 def _number_or_acc(s: str) -> Literal["acc"] | int:
@@ -59,6 +63,28 @@ class Instruction:
             return acc
         return self._eval_func(acc)
 
+    def eval_reversed(self, acc: int) -> list[int]:
+        match (self.lhs, self.op, self.rhs):
+            case ("acc", "+", rhs):
+                before = acc - int(rhs)
+            case (lhs, "+", "acc"):
+                before = acc - int(lhs)
+            case ("acc", "-", rhs):
+                before = acc + int(rhs)
+            case (lhs, "-", "acc"):
+                before = int(lhs) - acc
+            case _:
+                raise RuntimeError
+
+        if self.condition is not None:
+            before_values = set()
+            if self.condition.check(before):
+                before_values.add(before)
+            if not self.condition.check(acc):
+                before_values.add(acc)
+            return list(before_values)
+        return [before]
+
     @classmethod
     def parse(cls, instruction: str) -> Instruction:
         instruction = instruction[6:]
@@ -77,21 +103,48 @@ class Instruction:
         return f"Instruction(\"{self.lhs} {self.op} {self.rhs}\"{condition_repr})"
 
 
-def main() -> None:
-    with open("inputs/input-11.txt") as f:
-        lines: list[str] = f.read().splitlines()
+def solve_part1(instructions: list[Instruction]) -> None:
+    accumulator = TARGET_VALUE
 
-    accumulator = 2026
+    for instruction in instructions:
+        accumulator = instruction.eval(accumulator)
+
+    print(f"Part 1: {accumulator}")
+
+
+def solve_part2(instructions: list[Instruction]) -> None:
+    instructions.reverse()
+
+    queue: deque[tuple[int, int]] = deque([(TARGET_VALUE, 0)])
+    start_values = set()
+
+    while queue:
+        acc, instr_idx = queue.popleft()
+        if instr_idx >= len(instructions):
+            start_values.add(acc)
+            continue
+
+        instr = instructions[instr_idx]
+        instr_idx += 1
+
+        for new_acc in instr.eval_reversed(acc):
+            queue.append((new_acc, instr_idx))
+
+    print(len(start_values))
+    print(sorted(start_values))
+
+
+def main() -> None:
+    with open("inputs/input-11-example.txt") as f:
+        lines: list[str] = f.read().splitlines()
 
     instructions = [
         Instruction.parse(line)
         for line in lines
     ]
 
-    for instruction in instructions:
-        accumulator = instruction.eval(accumulator)
-
-    print(f"Part 1: {accumulator}")
+    # solve_part1(instructions)
+    solve_part2(instructions)
 
 
 if __name__ == "__main__":
