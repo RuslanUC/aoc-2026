@@ -1,4 +1,70 @@
 import re
+from typing import Literal, Callable, cast
+
+
+def _number_or_acc(s: str) -> Literal["acc"] | int:
+    if s == "acc":
+        return "acc"
+    return int(s)
+
+
+def _eval_operand(acc: int, op: str | int) -> int:
+    if op == "acc":
+        return acc
+    return cast(int, op)
+
+
+class Condition:
+    def __init__(self, op: Literal[">", "<"], lhs: str, rhs: str) -> None:
+        self.op = op
+        self.lhs = _number_or_acc(lhs)
+        self.rhs = _number_or_acc(rhs)
+        self._check_func: Callable[[int], bool] = self._gt if op == ">" else self._lt
+
+    def _gt(self, acc: int) -> bool:
+        return _eval_operand(acc, self.lhs) > _eval_operand(acc, self.rhs)
+
+    def _lt(self, acc: int) -> bool:
+        return _eval_operand(acc, self.lhs) < _eval_operand(acc, self.rhs)
+
+    def check(self, acc: int) -> bool:
+        return self._check_func(acc)
+
+    @classmethod
+    def parse(cls, condition: str) -> Condition:
+        lhs, operator, rhs = re.split(r" ([><]) ", condition)
+        return Condition(cast(Literal["<", ">"], operator), lhs, rhs)
+
+
+class Instruction:
+    def __init__(self, op: Literal["+", "-"], lhs: str, rhs: str, condition: Condition | None) -> None:
+        self.op = op
+        self.lhs = _number_or_acc(lhs)
+        self.rhs = _number_or_acc(rhs)
+        self.condition = condition
+        self._eval_func: Callable[[int], int] = self._plus if op == "+" else self._minus
+
+    def _plus(self, acc: int) -> int:
+        return _eval_operand(acc, self.lhs) + _eval_operand(acc, self.rhs)
+
+    def _minus(self, acc: int) -> int:
+        return _eval_operand(acc, self.lhs) - _eval_operand(acc, self.rhs)
+
+    def eval(self, acc: int) -> int:
+        if self.condition is not None and not self.condition.check(acc):
+            return acc
+        return self._eval_func(acc)
+
+    @classmethod
+    def parse(cls, instruction: str) -> Instruction:
+        instruction = instruction[6:]
+        condition = None
+        if " if " in instruction:
+            instruction, condition_str = instruction.split(" if ", 1)
+            condition = Condition.parse(condition_str)
+
+        lhs, operator, rhs = re.split(r" ([+\-]) ", instruction)
+        return Instruction(cast(Literal["+", "-"], operator), lhs, rhs, condition)
 
 
 def main() -> None:
@@ -7,34 +73,13 @@ def main() -> None:
 
     accumulator = 2026
 
-    def _eval_operand(op: str) -> int:
-        if op == "acc":
-            return accumulator
-        return int(op)
+    instructions = [
+        Instruction.parse(line)
+        for line in lines
+    ]
 
-    for line in lines:
-        line = line[6:]
-        if " if " in line:
-            line, condition = line.split(" if ", 1)
-            if " > " in condition:
-                lhs, rhs = condition.split(" > ", 1)
-                if _eval_operand(lhs) <= _eval_operand(rhs):
-                    continue
-            elif " < " in condition:
-                lhs, rhs = condition.split(" < ", 1)
-                if _eval_operand(lhs) >= _eval_operand(rhs):
-                    continue
-            else:
-                raise RuntimeError
-
-        lhs, operator, rhs = re.split(r" ([\+\-]) ", line)
-
-        if operator == "+":
-            accumulator = _eval_operand(lhs) + _eval_operand(rhs)
-        elif operator == "-":
-            accumulator = _eval_operand(lhs) - _eval_operand(rhs)
-        else:
-            raise RuntimeError
+    for instruction in instructions:
+        accumulator = instruction.eval(accumulator)
 
     print(f"Part 1: {accumulator}")
 
